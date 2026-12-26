@@ -1,13 +1,13 @@
 import { CalendarService } from "./calendar/service.js";
 import { DavClient } from "./dav/client.js";
 import { createDavFetch } from "./dav/http.js";
-import { createDavApp } from "./mcp/dav-app.js";
 import { parseEmails } from "./hosted/auth.js";
 import { parseApps } from "./hosted/connect.js";
 import { importEncryptionKey } from "./hosted/crypto.js";
 import { handleFetch, defaultMaxBodyBytes, type HostedRuntime } from "./hosted/http.js";
 import { cloudflareKv, KvUserStore } from "./hosted/kv-store.js";
 import { TokenRateLimiter } from "./hosted/rate-limit.js";
+import { createApp } from "./server.js";
 
 export interface WorkerEnv {
   USERS: {
@@ -44,8 +44,9 @@ async function runtimeFromEnv(env: WorkerEnv): Promise<HostedRuntime> {
   const runtime: HostedRuntime = {
     store: new KvUserStore(kv),
     encryptionKey: await importEncryptionKey(env.ICLOUD_MCP_ENCRYPTION_KEY),
-    createApp: (config) => createDavApp({ config }),
-    mailSupported: false,
+    // Mail too: the Worker that has been online since November 2026 already offers it.
+    createApp: (config) => createApp({ config, env: {}, mailSupported: true }),
+    mailSupported: true,
     platform: "cloudflare-workers",
     rateLimiter: limiter,
     maxBodyBytes: maxBody,
