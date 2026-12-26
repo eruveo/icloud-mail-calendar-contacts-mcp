@@ -1,6 +1,7 @@
 import { ALL_SERVICES, DEFAULT_TIMEZONE, defaultWritePermissions } from "../config.js";
+import { findConnected, isPass } from "./connect.js";
 import { extractBearerToken, hashToken, timingSafeEqualHex } from "./token.js";
-import type { StoredUser, UserStore } from "./types.js";
+import type { KvLike, StoredUser, UserStore } from "./types.js";
 
 export async function findUserByToken(store: UserStore, token: string): Promise<StoredUser | null> {
   const incomingHash = await hashToken(token);
@@ -73,6 +74,7 @@ export async function authenticateRequest(
   request: Request,
   store: UserStore,
   emails: readonly string[] = [],
+  connected?: KvLike,
 ): Promise<SignedIn | { ok: false; status: number; error: string }> {
   const header = request.headers.get("authorization");
   if (emails.length > 0 && header && /^Basic\s/iu.test(header)) {
@@ -83,7 +85,10 @@ export async function authenticateRequest(
   if (!token) {
     return { ok: false, status: 401, error: "Missing Authorization Bearer token." };
   }
-  const user = await findUserByToken(store, token);
+  const user =
+    connected && isPass(token)
+      ? await findConnected(connected, token)
+      : await findUserByToken(store, token);
   if (!user) {
     return { ok: false, status: 401, error: "Invalid or revoked bearer token." };
   }

@@ -3,7 +3,7 @@
  *
  *   bun test/stand-in.ts            listens on http://127.0.0.1:4871
  *
- * Sign in as nobody@icloud.com with the password `made-up-word`. It answers the way iCloud does: each
+ * Sign in as nobody@icloud.com with the password `made-upap-pass-word`. It answers the way iCloud does: each
  * account on an address of its own, colours with an alpha, invitations under an iCloud address with
  * the real one beside it. `POST /refuse` and `POST /accept` turn the password off and on again.
  */
@@ -11,7 +11,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
 export const EMAIL = "nobody@icloud.com";
-export const PASSWORD = "made-up-word";
+export const PASSWORD = "made-upap-pass-word";
 
 export interface StandInCalendar {
   id: string;

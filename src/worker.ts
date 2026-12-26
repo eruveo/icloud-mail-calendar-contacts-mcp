@@ -1,3 +1,6 @@
+import { CalendarService } from "./calendar/service.js";
+import { DavClient } from "./dav/client.js";
+import { createDavFetch } from "./dav/http.js";
 import { createDavApp } from "./mcp/dav-app.js";
 import { parseEmails } from "./hosted/auth.js";
 import { importEncryptionKey } from "./hosted/crypto.js";
@@ -8,7 +11,7 @@ import { TokenRateLimiter } from "./hosted/rate-limit.js";
 export interface WorkerEnv {
   USERS: {
     get(key: string): Promise<string | null>;
-    put(key: string, value: string): Promise<void>;
+    put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
     delete(key: string): Promise<void>;
     list(options: { prefix: string }): Promise<{ keys: Array<{ name: string }> }>;
   };
@@ -18,6 +21,11 @@ export interface WorkerEnv {
   ICLOUD_MCP_MAX_BODY_BYTES?: string;
   /** Comma-separated iCloud addresses that may bring their own app-specific password. */
   ICLOUD_MCP_EMAILS?: string;
+  /**
+   * Comma-separated addresses of apps that may send people to `/connect` and get them back there,
+   * for example https://example.com/connect/icloud. Without it there is no `/connect`.
+   */
+  ICLOUD_MCP_RETURN?: string;
   /** Another calendar server, for trying this without Apple. */
   ICLOUD_CALDAV_URL?: string;
 }
@@ -30,8 +38,10 @@ async function runtimeFromEnv(env: WorkerEnv): Promise<HostedRuntime> {
     return cached.runtime;
   }
   const maxBody = Number.parseInt(env.ICLOUD_MCP_MAX_BODY_BYTES ?? String(defaultMaxBodyBytes()), 10);
+  const kv = cloudflareKv(env.USERS);
+  const hostEnv = env.ICLOUD_CALDAV_URL ? { ICLOUD_CALDAV_URL: env.ICLOUD_CALDAV_URL } : undefined;
   const runtime: HostedRuntime = {
-    store: new KvUserStore(cloudflareKv(env.USERS)),
+    store: new KvUserStore(kv),
     encryptionKey: await importEncryptionKey(env.ICLOUD_MCP_ENCRYPTION_KEY),
     createApp: (config) => createDavApp({ config }),
     mailSupported: false,
@@ -40,7 +50,26 @@ async function runtimeFromEnv(env: WorkerEnv): Promise<HostedRuntime> {
     maxBodyBytes: maxBody,
     emails: parseEmails(env.ICLOUD_MCP_EMAILS),
     stateless: true,
-    ...(env.ICLOUD_CALDAV_URL ? { hostEnv: { ICLOUD_CALDAV_URL: env.ICLOUD_CALDAV_URL } } : {}),
+    hostEnv,
+    connect: {
+      kv,
+      returnTo: (env.ICLOUD_MCP_RETURN ?? "").split(",").map((one) => one.trim()).filter(Boolean),
+      emails: parseEmails(env.ICLOUD_MCP_EMAILS),
+      hostEnv,
+      tryOut: (config) =>
+        new CalendarService(
+          config,
+          new DavClient(
+            createDavFetch({
+              username: config.email,
+              password: config.appPassword,
+              timeoutMs: 20_000,
+              userAgent: "icloud-mcp",
+            }),
+            config.caldavUrl,
+          ),
+        ).listCalendars(),
+    },
   };
   cached = { key: env.ICLOUD_MCP_ENCRYPTION_KEY, runtime };
   return runtime;

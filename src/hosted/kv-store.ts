@@ -59,13 +59,14 @@ export class KvUserStore implements UserStore {
 
 export function cloudflareKv(binding: {
   get(key: string): Promise<string | null>;
-  put(key: string, value: string): Promise<void>;
+  put(key: string, value: string, options?: { expirationTtl?: number }): Promise<void>;
   delete(key: string): Promise<void>;
   list(options: { prefix: string }): Promise<{ keys: Array<{ name: string }> }>;
 }): KvLike {
   return {
     get: (key) => binding.get(key),
-    put: (key, value) => binding.put(key, value),
+    put: (key, value, seconds) =>
+      binding.put(key, value, seconds ? { expirationTtl: seconds } : undefined),
     delete: (key) => binding.delete(key),
     list: async (prefix) => {
       const result = await binding.list({ prefix });
@@ -99,8 +100,8 @@ export function restKv(options: { baseUrl: string; token: string; fetchImpl?: ty
       const result = await redis(["GET", key]);
       return typeof result === "string" ? result : null;
     },
-    async put(key, value) {
-      await redis(["SET", key, value]);
+    async put(key, value, seconds) {
+      await redis(["SET", key, value, ...(seconds ? ["EX", seconds] : [])]);
     },
     async delete(key) {
       await redis(["DEL", key]);

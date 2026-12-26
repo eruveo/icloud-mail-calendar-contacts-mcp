@@ -1,5 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { buildConfig, type IcloudConfig } from "../config.js";
+import { type Connect, handleConnect } from "./connect.js";
 import { decryptSecret } from "./crypto.js";
 import type { IcloudApp } from "../mcp/app-types.js";
 import { authenticateRequest } from "./auth.js";
@@ -30,6 +31,8 @@ export interface HostedRuntime {
   sessions?: Map<string, HostedSession>;
   /** iCloud addresses that may sign in with their own app-specific password (Basic). */
   emails?: readonly string[];
+  /** Lets apps connect people on this server's own page, see `connect.ts`. */
+  connect?: Connect;
   /**
    * Answer every request by itself. Cloudflare runs many copies of a Worker, and the next request
    * can meet a copy that never heard of the session.
@@ -73,6 +76,13 @@ export async function handleFetch(request: Request, runtime: HostedRuntime): Pro
     });
   }
 
+  if (runtime.connect && (path === "/connect" || path === "/connect/token")) {
+    const answer = await handleConnect(request, runtime.connect, runtime.encryptionKey);
+    if (answer) {
+      return answer;
+    }
+  }
+
   if (path !== "/mcp") {
     return jsonResponse(404, { error: "Not found." });
   }
@@ -93,7 +103,7 @@ export async function handleFetch(request: Request, runtime: HostedRuntime): Pro
     }
   }
 
-  const auth = await authenticateRequest(request, runtime.store, runtime.emails);
+  const auth = await authenticateRequest(request, runtime.store, runtime.emails, runtime.connect?.kv);
   if (!auth.ok) {
     structuredLog("auth_failed", { status: auth.status, platform: runtime.platform });
     return jsonResponse(auth.status, { error: auth.error });
