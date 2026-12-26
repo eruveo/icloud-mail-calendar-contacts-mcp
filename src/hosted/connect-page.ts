@@ -5,16 +5,16 @@ const WORDS = {
   en: {
     title: "Connect iCloud",
     about: (app: string) =>
-      `${app} will read your iCloud calendars. Your password stays here, locked, and ${app} never sees it.`,
+      `${app} only reads your calendars and never sees this password.`,
     make: (link: string) =>
-      `Make a password just for this at ${link}, under Sign-In and Security, App-Specific Passwords.`,
+      `Make one at ${link}, under App-Specific Passwords.`,
     email: "Apple Account email",
     password: "App-specific password",
     button: "Connect",
     sent: "iCloud is connected",
     back: "Back to the app",
     shape:
-      "This isn’t an app-specific password. It looks like xxxx-xxxx-xxxx-xxxx. Your usual Apple password doesn’t belong here.",
+      "This isn’t an app-specific password. It looks like xxxx-xxxx-xxxx-xxxx.",
     refused: "Apple didn’t accept it. Check the email, or make a new app-specific password.",
     stranger: "This email isn’t let in here.",
     wait: "That was too many tries. Wait ten minutes.",
@@ -23,16 +23,16 @@ const WORDS = {
   cs: {
     title: "Připojit iCloud",
     about: (app: string) =>
-      `${app} bude číst vaše kalendáře z iCloudu. Heslo zůstane tady pod zámkem a ${app} ho nikdy neuvidí.`,
+      `${app} jen čte vaše kalendáře a tohle heslo nikdy neuvidí.`,
     make: (link: string) =>
-      `Vytvořte si heslo jen pro tohle na ${link}, v části Přihlášení a zabezpečení, Hesla pro konkrétní aplikace.`,
+      `Vytvoříte ho na ${link} v části Hesla pro konkrétní aplikace.`,
     email: "E-mail účtu Apple",
     password: "Heslo pro konkrétní aplikaci",
     button: "Připojit",
     sent: "iCloud je připojený",
     back: "Zpět do aplikace",
     shape:
-      "Tohle není heslo pro konkrétní aplikaci. Vypadá jako xxxx-xxxx-xxxx-xxxx. Vaše běžné heslo k Applu sem nepatří.",
+      "Tohle není heslo pro konkrétní aplikaci. Vypadá jako xxxx-xxxx-xxxx-xxxx.",
     refused: "Apple ho nepřijal. Zkontrolujte e-mail, nebo si vytvořte nové heslo pro aplikaci.",
     stranger: "Tenhle e-mail sem nemá přístup.",
     wait: "Příliš mnoho pokusů. Počkejte deset minut.",
@@ -56,7 +56,8 @@ label{display:block;font-weight:600;margin:0 0 16px}
 input{display:block;width:100%;margin-top:6px;padding:12px 14px;font:inherit;font-weight:400;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px}
 button,.go{display:block;width:100%;min-height:48px;padding:12px;font:inherit;font-weight:600;text-align:center;text-decoration:none;color:var(--card);background:var(--text);border:0;border-radius:8px;cursor:pointer}
 :focus-visible{outline:2px solid var(--text);outline-offset:2px}
-.bad{color:var(--bad)}
+.bad{color:var(--bad)}.hint{font-size:14px;margin-top:-8px}
+@media (max-width:520px){body{place-items:start stretch;background:var(--card)}main{padding:12px 4px}h1{font-size:28px}input{border-radius:14px;min-height:52px}button,.go{border-radius:26px;min-height:52px}}
 @supports (corner-shape:squircle){main,input,button,.go{corner-shape:squircle}}
 </style></head><body><main>${body}</main></body></html>`;
 
@@ -77,7 +78,7 @@ export function page(ask: {
     ask.lang,
     w.title,
     "",
-    `<h1>${w.title}</h1><p>${w.about(app)}</p><p>${w.make(link)}</p>
+    `<h1>${w.title}</h1><p>${w.about(app)}</p>
 <form method="post" action="/connect">
 ${Object.entries(kept)
   .map(([name, value]) => `<input type="hidden" name="${name}" value="${safe(value)}">`)
@@ -85,6 +86,7 @@ ${Object.entries(kept)
 ${ask.problem ? `<p class="bad" role="alert">${w[ask.problem]}</p>` : ""}
 <label>${w.email}<input name="email" type="email" required autocomplete="username" value="${safe(ask.email ?? "")}"></label>
 <label>${w.password}<input name="password" type="password" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="xxxx-xxxx-xxxx-xxxx"></label>
+<p class="hint">${w.make(link)}</p>
 <button>${w.button}</button></form>`,
   );
 }

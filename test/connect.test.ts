@@ -89,7 +89,7 @@ describe("connecting an app on this server's own page", () => {
     const page = await w.ask(`/connect?${new URLSearchParams({ ...w.start, lang: "cs" })}`);
     expect(page.status).toBe(200);
     expect(page.headers.get("content-security-policy")).toContain("form-action 'self'");
-    expect(await page.text()).toContain("Planner bude číst vaše kalendáře");
+    expect(await page.text()).toContain("Planner jen čte vaše kalendáře");
 
     const back = await w.backFrom(await w.paste());
     expect(back.origin + back.pathname).toBe(BACK);
