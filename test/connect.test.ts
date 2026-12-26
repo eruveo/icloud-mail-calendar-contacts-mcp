@@ -192,6 +192,9 @@ describe("connecting an app on this server's own page", () => {
     await expect(appVouches(ask, says(500))).rejects.toThrow();
     await expect(appVouches(ask, says(302))).rejects.toThrow();
     expect(seen[0]).toBe(`${BACK}/check {"state":"s","challenge":"c"}`);
+    // An address with a query keeps it, behind the path.
+    await appVouches({ ...ask, returnTo: "https://app.test/back?team=1" }, says(200));
+    expect(seen.at(-1)).toMatch(/^https:\/\/app\.test\/back\/check\?team=1 /u);
   });
 
   it("writes what somebody typed as text, not as a part of the page", async () => {

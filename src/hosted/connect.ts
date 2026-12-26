@@ -122,7 +122,9 @@ export async function appVouches(
   { returnTo, state, challenge }: Pick<Ask, "returnTo" | "state" | "challenge">,
   ask: typeof fetch = fetch,
 ): Promise<boolean> {
-  const res = await ask(`${returnTo}/check`, {
+  const at = new URL(returnTo);
+  at.pathname = `${at.pathname.replace(/\/$/u, "")}/check`;
+  const res = await ask(at.href, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ state, challenge }),
