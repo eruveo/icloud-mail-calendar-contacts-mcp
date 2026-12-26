@@ -124,6 +124,17 @@ npx wrangler secret put ICLOUD_MCP_EMAILS   # you@icloud.com,friend@icloud.com
 
 Without `ICLOUD_MCP_EMAILS` this door is shut. The Worker passes the password on to Apple and keeps nothing. Cloudflare hides the `Authorization` header in its logs.
 
+`executor/` holds the source of an Executor app for this: it asks for the address and the password on Executor's own page, checks them with Apple right there, and lets the tools that only read run without asking.
+
+To try it all without Apple, start the pretend iCloud and point the Worker at it:
+
+```bash
+PORT=4871 npx tsx test/stand-in.ts
+npx wrangler dev --port 4872 --var ICLOUD_MCP_EMAILS:nobody@icloud.com --var ICLOUD_CALDAV_URL:http://127.0.0.1:4871 --var ICLOUD_MCP_ENCRYPTION_KEY:$(openssl rand -hex 32)
+```
+
+`POST /refuse` on the pretend iCloud makes it refuse the password, `POST /accept` lets it in again.
+
 ### Cloudflare Access (recommended)
 
 Zero Trust → Access → Application covering `https://your-worker.workers.dev/mcp` (and `/healthz` if you want). Identity: **One-time PIN / email allowlist** of your friends. Service tokens are not a substitute for MCP bearer tokens; use Access *and* bearer tokens.

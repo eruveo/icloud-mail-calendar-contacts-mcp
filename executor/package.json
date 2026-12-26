@@ -1,0 +1,9 @@
+{
+  "name": "icloud-mcp",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "apps": "0.0.1-beta.153",
+    "@modelcontextprotocol/sdk": "1.32.1"
+  }
+}

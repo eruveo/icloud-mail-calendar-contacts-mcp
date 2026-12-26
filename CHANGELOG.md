@@ -7,6 +7,7 @@
 - `read_agenda`: every calendar with its colour and all events between two moments in one answer, without cancelled and declined ones.
 - Cloudflare: a listed person can sign in with their own app-specific password in every request (Basic), so a caller such as Executor keeps it and this server doesn't. Set `ICLOUD_MCP_EMAILS`.
 - `list_calendars` tells the colour and the order. Events tell their status, link and video call.
+- `executor/`: an Executor app that keeps the password and asks this server.
 - `test/stand-in.ts`, a pretend iCloud calendar server for trying things without Apple.
 
 ### Fixed
