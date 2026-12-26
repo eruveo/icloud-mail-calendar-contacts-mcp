@@ -108,6 +108,53 @@ Add users against the same KV from a Node box (Wrangler/KV REST is possible; the
 
 Or point the CLI at Redis and do not use Workers KV — pick one store.
 
+### Connect an app without it seeing the password
+
+An app sends the person to `/connect` here. They paste an app-specific password on this server's own page, it is tried at Apple, kept encrypted in `USERS`, and the app gets a pass that reads the calendar and nothing else.
+
+```toml
+[vars]
+# Who may send people here, and where they go back to: Name=address, more after a comma.
+ICLOUD_MCP_APPS = "Pyllot=https://example.convex.site/connect/icloud"
+```
+
+Who may connect is up to the app: before anything is tried at Apple, this server asks it whether it sent this person.
+
+1. `GET /connect?return_to=…&state=…&challenge=…&lang=en`: `return_to` is one of the addresses above, `challenge` is the SHA-256 of a secret only the app knows, in base64url.
+2. When the password is sent, the server asks the app: `POST <return_to>/check` with `{ state, challenge }`. 200 is a yes, 403 a no.
+3. The person comes back to `return_to` with `code` and `state`. The code holds for ten minutes and works once.
+4. The app sends the code and its secret to `POST /connect/token` and gets the pass, a bearer token for `/mcp`.
+5. `DELETE /connect` with that pass forgets the password.
+
+Without `ICLOUD_MCP_APPS` there is no such page.
+
+### Sign in with the password itself (no stored users)
+
+A caller that keeps secrets on its own, such as [Executor](https://executor.sh), can send the iCloud address and the app-specific password with every request:
+
+```
+Authorization: Basic base64(address:app-specific password)
+```
+
+List who may do that:
+
+```bash
+npx wrangler secret put ICLOUD_MCP_EMAILS   # you@icloud.com,friend@icloud.com
+```
+
+Without `ICLOUD_MCP_EMAILS` this door is shut. The Worker passes the password on to Apple and keeps nothing. Cloudflare hides the `Authorization` header in its logs.
+
+`executor/` holds the source of an Executor app for this: it asks for the address and the password on Executor's own page, checks them with Apple right there, and lets the tools that only read run without asking.
+
+To try it all without Apple, start the pretend iCloud and point the Worker at it:
+
+```bash
+PORT=4871 npx tsx test/stand-in.ts
+npx wrangler dev --port 4872 --var ICLOUD_MCP_EMAILS:nobody@icloud.com --var ICLOUD_CALDAV_URL:http://127.0.0.1:4871 --var ICLOUD_MCP_ENCRYPTION_KEY:$(openssl rand -hex 32) --var ICLOUD_MCP_APPS:App=http://127.0.0.1:3000/back
+```
+
+`POST /refuse` on the pretend iCloud makes it refuse the password, `POST /accept` lets it in again.
+
 ### Cloudflare Access (recommended)
 
 Zero Trust → Access → Application covering `https://your-worker.workers.dev/mcp` (and `/healthz` if you want). Identity: **One-time PIN / email allowlist** of your friends. Service tokens are not a substitute for MCP bearer tokens; use Access *and* bearer tokens.
@@ -164,6 +211,8 @@ Local default bind is `127.0.0.1`. Docker sets `ICLOUD_MCP_BIND=0.0.0.0` so the 
 | `ICLOUD_MCP_USERS_FILE` | Node/Docker | JSON user database (default `./data/users.json`) |
 | `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` | Vercel / Redis | If set, used instead of the JSON file |
 | `ICLOUD_MCP_KV_REST_URL` + `ICLOUD_MCP_KV_REST_TOKEN` | alt | Same Redis REST shape as Upstash |
+| `ICLOUD_MCP_EMAILS` | no | Workers: iCloud addresses that may sign in with their own app-specific password (Basic) |
+| `ICLOUD_MCP_APPS` | no | Workers: apps that may send people to `/connect`, as `Name=https://…` after commas |
 | `ICLOUD_MCP_BIND` | no | Listen address (default `127.0.0.1`) |
 | `ICLOUD_MCP_PORT` | no | Listen port (default `8788`) |
 | `ICLOUD_MCP_RATE_LIMIT` | no | Requests per window per token (default `60`) |

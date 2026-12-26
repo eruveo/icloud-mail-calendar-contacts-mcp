@@ -47,7 +47,8 @@ export interface UserStore {
 
 export interface KvLike {
   get(key: string): Promise<string | null>;
-  put(key: string, value: string): Promise<void>;
+  /** With `seconds`, it is gone by itself after that long. */
+  put(key: string, value: string, seconds?: number): Promise<void>;
   delete(key: string): Promise<void>;
   list?(prefix: string): Promise<string[]>;
 }

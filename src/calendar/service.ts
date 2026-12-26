@@ -5,7 +5,7 @@ import {
   type IcloudConfig,
 } from "../config.js";
 import { DavClient } from "../dav/client.js";
-import { calendarDataOf, resourceTypesOf } from "../dav/xml.js";
+import { calendarDataOf, displayNameOf, resourceTypesOf, textOf } from "../dav/xml.js";
 import { clampLimit } from "../mail-service.js";
 import {
   applyAttendeePartstat,
@@ -20,10 +20,12 @@ import {
 } from "./ics.js";
 
 const LIST_PROPS = `<?xml version="1.0" encoding="UTF-8"?>
-<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav">
+<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav" xmlns:a="http://apple.com/ns/ical/">
   <d:prop>
     <d:displayname/>
     <d:resourcetype/>
+    <a:calendar-color/>
+    <a:calendar-order/>
     <c:supported-calendar-component-set/>
     <c:schedule-inbox-URL/>
   </d:prop>
@@ -51,10 +53,21 @@ export interface CalendarInfo {
   name: string;
   components: string[];
   vevent: boolean;
+  /** The colour the calendar has in Apple's apps, as #rrggbb. */
+  color: string | null;
+  /** Its place in the list there. */
+  order: number;
+}
+
+/** Apple writes #RRGGBBAA. */
+function colorOf(value: unknown): string | null {
+  const match = /^#([0-9a-f]{6})(?:[0-9a-f]{2})?$/iu.exec(textOf(value)?.trim() ?? "");
+  return match ? `#${match[1]!.toLowerCase()}` : null;
 }
 
 export class CalendarService {
   private home: string | null = null;
+  private own: Set<string> = new Set();
   private inbox: string | null = null;
 
   constructor(
@@ -69,7 +82,13 @@ export class CalendarService {
     const discovered = await this.dav.discoverHome("calendar-home-set");
     this.home = discovered.home;
     this.inbox = discovered.inbox;
+    this.own = new Set([this.config.email.trim().toLowerCase(), ...discovered.addresses]);
     return discovered;
+  }
+
+  /** Whether an address in an event is the account's own: people have more than one. */
+  isOwn(address: string): boolean {
+    return this.own.has(address.trim().toLowerCase());
   }
 
   async listCalendars(): Promise<CalendarInfo[]> {
@@ -87,11 +106,11 @@ export class CalendarService {
         })();
         return {
           href: item.href.endsWith("/") ? item.href : `${item.href}/`,
-          name:
-            (typeof item.props.displayname === "string" && item.props.displayname) ||
-            item.href,
+          name: displayNameOf(item.props) || item.href,
           components: comps,
           vevent: comps.length === 0 || comps.includes("VEVENT"),
+          color: colorOf(item.props["calendar-color"]),
+          order: Number.parseInt(textOf(item.props["calendar-order"]) ?? "", 10) || 0,
         };
       })
       .filter((cal) => cal.vevent);
@@ -129,6 +148,15 @@ export class CalendarService {
     limit?: number;
   }): Promise<CalendarOccurrence[]> {
     const cal = await this.resolveCalendar(input.calendar);
+    const limit = clampLimit(input.limit, DEFAULT_EVENT_LIMIT, MAX_EVENT_LIMIT);
+    return (await this.eventsIn(cal, input)).slice(0, limit);
+  }
+
+  /** Every event of one calendar between two moments, in order. */
+  async eventsIn(
+    cal: Pick<CalendarInfo, "href">,
+    input: { start: string; end: string; timezone?: string },
+  ): Promise<CalendarOccurrence[]> {
     const start = new Date(input.start);
     const end = new Date(input.end);
     if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) {
@@ -137,7 +165,6 @@ export class CalendarService {
     const range = caldavTimeRange(start, end);
     const zone = input.timezone ?? this.config.timezone;
     const rows = await this.dav.report(cal.href, calendarQueryXml(range.start, range.end));
-    const limit = clampLimit(input.limit, DEFAULT_EVENT_LIMIT, MAX_EVENT_LIMIT);
     const expanded: CalendarOccurrence[] = [];
     for (const row of rows) {
       const ics = calendarDataOf(row.props);
@@ -147,7 +174,7 @@ export class CalendarService {
       const etag = typeof row.props.getetag === "string" ? row.props.getetag : undefined;
       expanded.push(...expandCalendarData(ics, start, end, zone, row.href, etag));
     }
-    return expanded.slice(0, limit);
+    return expanded.sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
   }
 
   async getEvent(input: {

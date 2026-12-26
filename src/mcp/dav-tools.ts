@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { readAgenda } from "../calendar/agenda.js";
 import type { CalendarService } from "../calendar/service.js";
 import type { IcloudConfig } from "../config.js";
 import type { ContactsService } from "../contacts/service.js";
@@ -57,6 +58,29 @@ export function registerCalendarTools(
       try {
         const events = await calendar.listEvents(args);
         return jsonResult({ count: events.length, events });
+      } catch (error) {
+        return errorResult(error);
+      }
+    },
+  );
+
+  server.registerTool(
+    "read_agenda",
+    {
+      title: "Read the agenda",
+      description:
+        "Every calendar with its colour, and all events between two moments in one answer. Repeats are expanded, cancelled and declined events left out. `skip` takes ids of calendars to leave out.",
+      inputSchema: z.object({
+        start: z.string().describe("Range start (ISO-8601)."),
+        end: z.string().describe("Range end (ISO-8601)."),
+        timezone: z.string().optional().describe("Clock of whoever looks, for times without a zone."),
+        skip: z.array(z.string()).max(200).optional().describe("Ids from `calendars` to leave out."),
+      }),
+      annotations: READ_ONLY_ANNOTATIONS,
+    },
+    async (args) => {
+      try {
+        return jsonResult(await readAgenda(calendar, args));
       } catch (error) {
         return errorResult(error);
       }

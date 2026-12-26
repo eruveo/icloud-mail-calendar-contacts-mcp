@@ -39,6 +39,10 @@ function parseStatus(status: unknown): number {
   return match ? Number.parseInt(match[1] ?? "200", 10) : 200;
 }
 
+export function textOf(value: unknown): string | undefined {
+  return textContent(value);
+}
+
 function textContent(value: unknown): string | undefined {
   if (typeof value === "string") {
     return value;
@@ -107,6 +111,13 @@ export function hrefFromProp(props: Record<string, unknown>, key: string): strin
     return undefined;
   }
   return firstHref(value);
+}
+
+/** Every address a property lists, such as all the ways to write to one person. */
+export function hrefsFromProp(props: Record<string, unknown>, key: string): string[] {
+  return asArray(props[key]).flatMap((entry) =>
+    asArray((entry as { href?: unknown } | null)?.href).flatMap((href) => textContent(href) ?? []),
+  );
 }
 
 export function displayNameOf(props: Record<string, unknown>): string {

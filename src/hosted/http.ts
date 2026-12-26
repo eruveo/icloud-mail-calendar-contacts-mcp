@@ -1,5 +1,6 @@
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { buildConfig, type IcloudConfig } from "../config.js";
+import { type Connect, handleConnect } from "./connect.js";
 import { decryptSecret } from "./crypto.js";
 import type { IcloudApp } from "../mcp/app-types.js";
 import { authenticateRequest } from "./auth.js";
@@ -28,6 +29,15 @@ export interface HostedRuntime {
   maxBodyBytes: number;
   hostEnv?: NodeJS.ProcessEnv;
   sessions?: Map<string, HostedSession>;
+  /** iCloud addresses that may sign in with their own app-specific password (Basic). */
+  emails?: readonly string[];
+  /** Lets apps connect people on this server's own page, see `connect.ts`. */
+  connect?: Connect;
+  /**
+   * Answer every request by itself. Cloudflare runs many copies of a Worker, and the next request
+   * can meet a copy that never heard of the session.
+   */
+  stateless?: boolean;
 }
 
 export function defaultMaxBodyBytes(): number {
@@ -66,6 +76,13 @@ export async function handleFetch(request: Request, runtime: HostedRuntime): Pro
     });
   }
 
+  if (runtime.connect && (path === "/connect" || path === "/connect/token")) {
+    const answer = await handleConnect(request, runtime.connect, runtime.encryptionKey);
+    if (answer) {
+      return answer;
+    }
+  }
+
   if (path !== "/mcp") {
     return jsonResponse(404, { error: "Not found." });
   }
@@ -86,7 +103,7 @@ export async function handleFetch(request: Request, runtime: HostedRuntime): Pro
     }
   }
 
-  const auth = await authenticateRequest(request, runtime.store);
+  const auth = await authenticateRequest(request, runtime.store, runtime.emails, runtime.connect?.kv);
   if (!auth.ok) {
     structuredLog("auth_failed", { status: auth.status, platform: runtime.platform });
     return jsonResponse(auth.status, { error: auth.error });
@@ -98,7 +115,7 @@ export async function handleFetch(request: Request, runtime: HostedRuntime): Pro
   }
 
   try {
-    return await handleMcp(request, runtime, auth.user);
+    return await handleMcp(request, runtime, auth.user, auth.appPassword);
   } catch (error) {
     const message = error instanceof Error ? error.message : "hosted handler failed";
     structuredLog("mcp_error", { userId: auth.user.id, error: message, platform: runtime.platform });
@@ -110,12 +127,13 @@ async function handleMcp(
   request: Request,
   runtime: HostedRuntime,
   user: StoredUser,
+  brought?: string,
 ): Promise<Response> {
   const sessions = runtime.sessions ?? new Map<string, HostedSession>();
   runtime.sessions = sessions;
   pruneSessions(sessions);
 
-  const existingId = request.headers.get("mcp-session-id");
+  const existingId = runtime.stateless ? null : request.headers.get("mcp-session-id");
   if (existingId) {
     const existing = sessions.get(existingId);
     if (existing) {
@@ -127,7 +145,8 @@ async function handleMcp(
     }
   }
 
-  const appPassword = await decryptSecret(user.encryptedAppPassword, runtime.encryptionKey);
+  const appPassword =
+    brought ?? (await decryptSecret(user.encryptedAppPassword, runtime.encryptionKey));
   const services = enabledServices(user, runtime.mailSupported);
   if (services.length === 0) {
     return jsonResponse(503, {
@@ -146,6 +165,20 @@ async function handleMcp(
     env: runtime.hostEnv,
   });
   const app = runtime.createApp(config);
+
+  if (runtime.stateless) {
+    if (request.method !== "POST") {
+      // No session means nothing to listen to and nothing to close.
+      return new Response(null, { status: 405, headers: { allow: "POST" } });
+    }
+    const once = new WebStandardStreamableHTTPServerTransport({
+      sessionIdGenerator: undefined,
+      enableJsonResponse: true,
+      maxRequestBodySize: runtime.maxBodyBytes,
+    });
+    await app.server.connect(once);
+    return once.handleRequest(request);
+  }
 
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: () => crypto.randomUUID(),
