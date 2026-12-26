@@ -1,4 +1,5 @@
 import { createDavApp } from "./mcp/dav-app.js";
+import { parseEmails } from "./hosted/auth.js";
 import { importEncryptionKey } from "./hosted/crypto.js";
 import { handleFetch, defaultMaxBodyBytes, type HostedRuntime } from "./hosted/http.js";
 import { cloudflareKv, KvUserStore } from "./hosted/kv-store.js";
@@ -15,6 +16,10 @@ export interface WorkerEnv {
   ICLOUD_MCP_RATE_LIMIT?: string;
   ICLOUD_MCP_RATE_WINDOW_MS?: string;
   ICLOUD_MCP_MAX_BODY_BYTES?: string;
+  /** Comma-separated iCloud addresses that may bring their own app-specific password. */
+  ICLOUD_MCP_EMAILS?: string;
+  /** Another calendar server, for trying this without Apple. */
+  ICLOUD_CALDAV_URL?: string;
 }
 
 const limiter = new TokenRateLimiter(60, 60_000);
@@ -33,6 +38,9 @@ async function runtimeFromEnv(env: WorkerEnv): Promise<HostedRuntime> {
     platform: "cloudflare-workers",
     rateLimiter: limiter,
     maxBodyBytes: maxBody,
+    emails: parseEmails(env.ICLOUD_MCP_EMAILS),
+    stateless: true,
+    ...(env.ICLOUD_CALDAV_URL ? { hostEnv: { ICLOUD_CALDAV_URL: env.ICLOUD_CALDAV_URL } } : {}),
   };
   cached = { key: env.ICLOUD_MCP_ENCRYPTION_KEY, runtime };
   return runtime;

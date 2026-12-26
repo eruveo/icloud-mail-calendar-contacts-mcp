@@ -32,6 +32,23 @@ function basicAuth(user: string, password: string): string {
   return `Basic ${btoa(binary)}`;
 }
 
+/** What every tool says when Apple refuses the password, so a caller can tell it from the rest. */
+export const SIGN_IN = "ICLOUD_SIGN_IN";
+
+/** iCloud sends each account to a server of its own. The password goes nowhere else. */
+function sameHouse(from: string, to: string): boolean {
+  const a = new URL(from);
+  const b = new URL(to);
+  if (a.host === b.host) {
+    return a.protocol === b.protocol || b.protocol === "https:";
+  }
+  return (
+    b.protocol === "https:" &&
+    a.hostname.endsWith(".icloud.com") &&
+    b.hostname.endsWith(".icloud.com")
+  );
+}
+
 export function createDavFetch(options: {
   username: string;
   password: string;
@@ -76,7 +93,11 @@ export function createDavFetch(options: {
 
       const location = response.headers.get("location");
       if (location && [301, 302, 303, 307, 308].includes(response.status)) {
-        url = new URL(location, url).toString();
+        const next = new URL(location, url).toString();
+        if (!sameHouse(url, next)) {
+          throw new Error("The calendar server sent the request to a place outside iCloud.");
+        }
+        url = next;
         continue;
       }
 
@@ -89,7 +110,7 @@ export function createDavFetch(options: {
       };
       if (response.status === 401 || response.status === 403) {
         throw new Error(
-          "iCloud DAV authentication failed. Use an Apple app-specific password from https://account.apple.com (Sign-In and Security → App-Specific Passwords), not your regular Apple ID password.",
+          `${SIGN_IN}: iCloud DAV authentication failed. Use an Apple app-specific password from https://account.apple.com (Sign-In and Security → App-Specific Passwords), not your regular Apple ID password.`,
         );
       }
       if (text.includes(options.password) || JSON.stringify(davResponse.headers).includes(options.password)) {

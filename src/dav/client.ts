@@ -4,6 +4,7 @@ import {
   displayNameOf,
   ensureTrailingSlash,
   hrefFromProp,
+  hrefsFromProp,
   parseMultistatus,
   resolveHref,
   resourceTypesOf,
@@ -111,6 +112,8 @@ export class DavClient {
     principal: string;
     home: string;
     inbox: string | null;
+    /** The account's own addresses, in lower case. Contacts don't tell them. */
+    addresses: string[];
   }> {
     const principalXml = `<?xml version="1.0" encoding="UTF-8"?>
 <d:propfind xmlns:d="DAV:">
@@ -146,6 +149,7 @@ export class DavClient {
   <d:prop>
     <${tag}/>
     <c:schedule-inbox-URL/>
+    <c:calendar-user-address-set/>
   </d:prop>
 </d:propfind>`;
     const homeProps = await this.propfind(principal, homeXml, "0");
@@ -158,6 +162,9 @@ export class DavClient {
       principal,
       home: ensureTrailingSlash(resolveHref(principal, homeHref)),
       inbox: inbox ? ensureTrailingSlash(resolveHref(principal, inbox)) : null,
+      addresses: hrefsFromProp(homeProps[0]?.props ?? {}, "calendar-user-address-set").flatMap(
+        (href) => (/^mailto:/iu.test(href) ? [href.slice(7).trim().toLowerCase()] : []),
+      ),
     };
   }
 }

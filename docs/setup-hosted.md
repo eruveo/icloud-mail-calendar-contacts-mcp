@@ -108,6 +108,22 @@ Add users against the same KV from a Node box (Wrangler/KV REST is possible; the
 
 Or point the CLI at Redis and do not use Workers KV — pick one store.
 
+### Sign in with the password itself (no stored users)
+
+A caller that keeps secrets on its own, such as [Executor](https://executor.sh), can send the iCloud address and the app-specific password with every request:
+
+```
+Authorization: Basic base64(address:app-specific password)
+```
+
+List who may do that:
+
+```bash
+npx wrangler secret put ICLOUD_MCP_EMAILS   # you@icloud.com,friend@icloud.com
+```
+
+Without `ICLOUD_MCP_EMAILS` this door is shut. The Worker passes the password on to Apple and keeps nothing. Cloudflare hides the `Authorization` header in its logs.
+
 ### Cloudflare Access (recommended)
 
 Zero Trust → Access → Application covering `https://your-worker.workers.dev/mcp` (and `/healthz` if you want). Identity: **One-time PIN / email allowlist** of your friends. Service tokens are not a substitute for MCP bearer tokens; use Access *and* bearer tokens.
@@ -164,6 +180,7 @@ Local default bind is `127.0.0.1`. Docker sets `ICLOUD_MCP_BIND=0.0.0.0` so the 
 | `ICLOUD_MCP_USERS_FILE` | Node/Docker | JSON user database (default `./data/users.json`) |
 | `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` | Vercel / Redis | If set, used instead of the JSON file |
 | `ICLOUD_MCP_KV_REST_URL` + `ICLOUD_MCP_KV_REST_TOKEN` | alt | Same Redis REST shape as Upstash |
+| `ICLOUD_MCP_EMAILS` | no | Workers: iCloud addresses that may sign in with their own app-specific password (Basic) |
 | `ICLOUD_MCP_BIND` | no | Listen address (default `127.0.0.1`) |
 | `ICLOUD_MCP_PORT` | no | Listen port (default `8788`) |
 | `ICLOUD_MCP_RATE_LIMIT` | no | Requests per window per token (default `60`) |
