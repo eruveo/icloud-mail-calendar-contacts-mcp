@@ -108,6 +108,27 @@ Add users against the same KV from a Node box (Wrangler/KV REST is possible; the
 
 Or point the CLI at Redis and do not use Workers KV — pick one store.
 
+### Connect an app without it seeing the password
+
+An app sends the person to `/connect` here. They paste an app-specific password on this server's own page, it is tried at Apple, kept encrypted in `USERS`, and the app gets a pass that reads the calendar and nothing else.
+
+```toml
+[vars]
+# Who may send people here, and where they go back to: Name=address, more after a comma.
+ICLOUD_MCP_APPS = "Pyllot=https://example.convex.site/connect/icloud"
+```
+
+```bash
+npx wrangler secret put ICLOUD_MCP_EMAILS   # only these addresses can be connected; without it, any
+```
+
+1. `GET /connect?return_to=…&state=…&challenge=…&lang=en`: `return_to` is one of the addresses above, `challenge` is the SHA-256 of a secret only the app knows, in base64url.
+2. The person comes back to `return_to` with `code` and `state`. The code holds for ten minutes and works once.
+3. The app sends the code and its secret to `POST /connect/token` and gets the pass, a bearer token for `/mcp`.
+4. `DELETE /connect` with that pass forgets the password.
+
+Without `ICLOUD_MCP_APPS` there is no such page.
+
 ### Sign in with the password itself (no stored users)
 
 A caller that keeps secrets on its own, such as [Executor](https://executor.sh), can send the iCloud address and the app-specific password with every request:
@@ -130,7 +151,7 @@ To try it all without Apple, start the pretend iCloud and point the Worker at it
 
 ```bash
 PORT=4871 npx tsx test/stand-in.ts
-npx wrangler dev --port 4872 --var ICLOUD_MCP_EMAILS:nobody@icloud.com --var ICLOUD_CALDAV_URL:http://127.0.0.1:4871 --var ICLOUD_MCP_ENCRYPTION_KEY:$(openssl rand -hex 32)
+npx wrangler dev --port 4872 --var ICLOUD_MCP_EMAILS:nobody@icloud.com --var ICLOUD_CALDAV_URL:http://127.0.0.1:4871 --var ICLOUD_MCP_ENCRYPTION_KEY:$(openssl rand -hex 32) --var ICLOUD_MCP_APPS:App=http://127.0.0.1:3000/back
 ```
 
 `POST /refuse` on the pretend iCloud makes it refuse the password, `POST /accept` lets it in again.
@@ -192,6 +213,7 @@ Local default bind is `127.0.0.1`. Docker sets `ICLOUD_MCP_BIND=0.0.0.0` so the 
 | `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` | Vercel / Redis | If set, used instead of the JSON file |
 | `ICLOUD_MCP_KV_REST_URL` + `ICLOUD_MCP_KV_REST_TOKEN` | alt | Same Redis REST shape as Upstash |
 | `ICLOUD_MCP_EMAILS` | no | Workers: iCloud addresses that may sign in with their own app-specific password (Basic) |
+| `ICLOUD_MCP_APPS` | no | Workers: apps that may send people to `/connect`, as `Name=https://…` after commas |
 | `ICLOUD_MCP_BIND` | no | Listen address (default `127.0.0.1`) |
 | `ICLOUD_MCP_PORT` | no | Listen port (default `8788`) |
 | `ICLOUD_MCP_RATE_LIMIT` | no | Requests per window per token (default `60`) |

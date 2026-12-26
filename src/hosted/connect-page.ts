@@ -65,12 +65,12 @@ export function page(ask: {
   state: string;
   challenge: string;
   lang: "cs" | "en";
-  app?: string;
+  app: string;
   email?: string;
   problem?: Problem;
 }): string {
   const w = WORDS[ask.lang];
-  const app = safe(ask.app ?? new URL(ask.returnTo).host);
+  const app = safe(ask.app);
   const kept = { return_to: ask.returnTo, state: ask.state, challenge: ask.challenge, lang: ask.lang };
   const link = `<a href="https://account.apple.com" target="_blank" rel="noreferrer noopener">account.apple.com</a>`;
   return shell(

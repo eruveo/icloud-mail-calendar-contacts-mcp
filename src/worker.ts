@@ -3,6 +3,7 @@ import { DavClient } from "./dav/client.js";
 import { createDavFetch } from "./dav/http.js";
 import { createDavApp } from "./mcp/dav-app.js";
 import { parseEmails } from "./hosted/auth.js";
+import { parseApps } from "./hosted/connect.js";
 import { importEncryptionKey } from "./hosted/crypto.js";
 import { handleFetch, defaultMaxBodyBytes, type HostedRuntime } from "./hosted/http.js";
 import { cloudflareKv, KvUserStore } from "./hosted/kv-store.js";
@@ -22,10 +23,10 @@ export interface WorkerEnv {
   /** Comma-separated iCloud addresses that may bring their own app-specific password. */
   ICLOUD_MCP_EMAILS?: string;
   /**
-   * Comma-separated addresses of apps that may send people to `/connect` and get them back there,
-   * for example https://example.com/connect/icloud. Without it there is no `/connect`.
+   * Comma-separated apps that may send people to `/connect` and get them back at their address,
+   * for example Planner=https://example.com/connect/icloud. Without it there is no `/connect`.
    */
-  ICLOUD_MCP_RETURN?: string;
+  ICLOUD_MCP_APPS?: string;
   /** Another calendar server, for trying this without Apple. */
   ICLOUD_CALDAV_URL?: string;
 }
@@ -53,7 +54,7 @@ async function runtimeFromEnv(env: WorkerEnv): Promise<HostedRuntime> {
     hostEnv,
     connect: {
       kv,
-      returnTo: (env.ICLOUD_MCP_RETURN ?? "").split(",").map((one) => one.trim()).filter(Boolean),
+      apps: parseApps(env.ICLOUD_MCP_APPS),
       emails: parseEmails(env.ICLOUD_MCP_EMAILS),
       hostEnv,
       tryOut: (config) =>

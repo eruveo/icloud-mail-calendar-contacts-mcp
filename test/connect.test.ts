@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildConfig } from "../src/config.js";
-import { type Connect } from "../src/hosted/connect.js";
+import { type Connect, parseApps } from "../src/hosted/connect.js";
 import { importEncryptionKey } from "../src/hosted/crypto.js";
 import { handleFetch, type HostedRuntime } from "../src/hosted/http.js";
 import { KvUserStore, MemoryKv } from "../src/hosted/kv-store.js";
@@ -37,7 +37,7 @@ async function world(more: Partial<Connect> = {}) {
     stateless: true,
     connect: {
       kv,
-      returnTo: [BACK],
+      apps: [{ name: "Planner", url: BACK }],
       emails: [],
       now: () => clock.now,
       tryOut: async (config) => {
@@ -89,7 +89,7 @@ describe("connecting an app on this server's own page", () => {
     const page = await w.ask(`/connect?${new URLSearchParams({ ...w.start, lang: "cs" })}`);
     expect(page.status).toBe(200);
     expect(page.headers.get("content-security-policy")).toContain("form-action 'self'");
-    expect(await page.text()).toContain("Připojit iCloud");
+    expect(await page.text()).toContain("Planner bude číst vaše kalendáře");
 
     const back = await w.backFrom(await w.paste());
     expect(back.origin + back.pathname).toBe(BACK);
@@ -159,8 +159,16 @@ describe("connecting an app on this server's own page", () => {
     expect((await w.paste({ return_to: "https://evil.test/connect/icloud" })).status).toBe(400);
     expect((await w.paste({}, "https://evil.test")).status).toBe(403);
     expect(w.tried).toEqual([]);
-    const shut = await world({ returnTo: [] });
+    const shut = await world({ apps: [] });
     expect((await shut.ask(`/connect?${new URLSearchParams(shut.start)}`)).status).toBe(404);
+  });
+
+  it("reads the list of apps, with a name or without", () => {
+    expect(parseApps(` Planner=${BACK}, https://other.test/a?b=c ,nonsense,`)).toEqual([
+      { name: "Planner", url: BACK },
+      { name: "other.test", url: "https://other.test/a?b=c" },
+    ]);
+    expect(parseApps(undefined)).toEqual([]);
   });
 
   it("lets in only the listed emails when there is a list", async () => {

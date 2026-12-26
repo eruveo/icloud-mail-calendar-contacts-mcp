@@ -20,14 +20,27 @@ import type { KvLike, StoredUser } from "./types.js";
  */
 export interface Connect {
   kv: KvLike;
-  /** Where people may be sent back to, whole addresses. Nothing listed means no `/connect`. */
-  returnTo: readonly string[];
+  /** The apps people may be sent back to: a name and a whole address. None means no `/connect`. */
+  apps: readonly App[];
   /** When some are listed, only these iCloud addresses can be connected. */
   emails: readonly string[];
   /** Asks Apple for the calendars once. Throws when the password is refused. */
   tryOut: (config: IcloudConfig) => Promise<unknown>;
   hostEnv?: NodeJS.ProcessEnv;
   now?: () => number;
+}
+
+export interface App {
+  name: string;
+  url: string;
+}
+
+/** `Name=https://…`, more of them after a comma. Without a name the page shows the host. */
+export function parseApps(raw: string | undefined): App[] {
+  return (raw ?? "").split(",").flatMap((one) => {
+    const [, name, url] = /^\s*(?:([^=:/]+)=)?(https?:\/\/\S+)\s*$/u.exec(one) ?? [];
+    return url ? [{ name: name?.trim() ?? new URL(url).host, url }] : [];
+  });
 }
 
 type Connected = StoredUser & { /** Until the app fetched its pass. */ waitsUntil: number | null };
@@ -81,18 +94,21 @@ interface Ask {
   state: string;
   challenge: string;
   lang: "cs" | "en";
+  app: string;
 }
 
 function askOf(from: URLSearchParams | FormData, connect: Connect): Ask | null {
   const get = (name: string) => String(from.get(name) ?? "");
+  const app = connect.apps.find((one) => one.url === get("return_to"));
+  if (!app) return null;
   const ask = {
-    returnTo: get("return_to"),
+    app: app.name,
+    returnTo: app.url,
     state: get("state"),
     challenge: get("challenge"),
     lang: get("lang") === "cs" ? ("cs" as const) : ("en" as const),
   };
   const good =
-    connect.returnTo.includes(ask.returnTo) &&
     /^[\w.-]{16,200}$/u.test(ask.state) &&
     /^[\w-]{43}$/u.test(ask.challenge);
   return good ? ask : null;
@@ -104,7 +120,7 @@ export async function handleConnect(
   key: CryptoKey,
 ): Promise<Response | null> {
   const url = new URL(request.url);
-  if (connect.returnTo.length === 0) return null;
+  if (connect.apps.length === 0) return null;
   if (url.pathname === "/connect/token" && request.method === "POST") {
     return exchange(request, connect, key);
   }
