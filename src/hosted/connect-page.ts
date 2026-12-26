@@ -1,5 +1,5 @@
 /** The page somebody pastes an app-specific password on. No scripts, nothing from elsewhere. */
-export type Problem = "shape" | "refused" | "stranger" | "wait" | "away";
+export type Problem = "shape" | "refused" | "unknown" | "wait" | "away";
 
 const WORDS = {
   en: {
@@ -16,7 +16,7 @@ const WORDS = {
     shape:
       "This isn’t an app-specific password. It looks like xxxx-xxxx-xxxx-xxxx.",
     refused: "Apple didn’t accept it. Check the email, or make a new app-specific password.",
-    stranger: "This email isn’t let in here.",
+    unknown: "This page ran out. Go back to the app and start again.",
     wait: "That was too many tries. Wait ten minutes.",
     away: "iCloud didn’t answer. Try again in a moment.",
   },
@@ -34,7 +34,7 @@ const WORDS = {
     shape:
       "Tohle není heslo pro konkrétní aplikaci. Vypadá jako xxxx-xxxx-xxxx-xxxx.",
     refused: "Apple ho nepřijal. Zkontrolujte e-mail, nebo si vytvořte nové heslo pro aplikaci.",
-    stranger: "Tenhle e-mail sem nemá přístup.",
+    unknown: "Tahle stránka vypršela. Vraťte se do aplikace a začněte znovu.",
     wait: "Příliš mnoho pokusů. Počkejte deset minut.",
     away: "iCloud neodpověděl. Zkuste to za chvíli znovu.",
   },

@@ -2,7 +2,7 @@ import { CalendarService } from "./calendar/service.js";
 import { DavClient } from "./dav/client.js";
 import { createDavFetch } from "./dav/http.js";
 import { parseEmails } from "./hosted/auth.js";
-import { parseApps } from "./hosted/connect.js";
+import { appVouches, parseApps } from "./hosted/connect.js";
 import { importEncryptionKey } from "./hosted/crypto.js";
 import { handleFetch, defaultMaxBodyBytes, type HostedRuntime } from "./hosted/http.js";
 import { cloudflareKv, KvUserStore } from "./hosted/kv-store.js";
@@ -56,7 +56,7 @@ async function runtimeFromEnv(env: WorkerEnv): Promise<HostedRuntime> {
     connect: {
       kv,
       apps: parseApps(env.ICLOUD_MCP_APPS),
-      emails: parseEmails(env.ICLOUD_MCP_EMAILS),
+      vouches: (ask) => appVouches(ask),
       hostEnv,
       tryOut: (config) =>
         new CalendarService(

@@ -118,14 +118,13 @@ An app sends the person to `/connect` here. They paste an app-specific password 
 ICLOUD_MCP_APPS = "Pyllot=https://example.convex.site/connect/icloud"
 ```
 
-```bash
-npx wrangler secret put ICLOUD_MCP_EMAILS   # only these addresses can be connected; without it, any
-```
+Who may connect is up to the app: before anything is tried at Apple, this server asks it whether it sent this person.
 
 1. `GET /connect?return_to=…&state=…&challenge=…&lang=en`: `return_to` is one of the addresses above, `challenge` is the SHA-256 of a secret only the app knows, in base64url.
-2. The person comes back to `return_to` with `code` and `state`. The code holds for ten minutes and works once.
-3. The app sends the code and its secret to `POST /connect/token` and gets the pass, a bearer token for `/mcp`.
-4. `DELETE /connect` with that pass forgets the password.
+2. When the password is sent, the server asks the app: `POST <return_to>/check` with `{ state, challenge }`. 200 is a yes, 403 a no.
+3. The person comes back to `return_to` with `code` and `state`. The code holds for ten minutes and works once.
+4. The app sends the code and its secret to `POST /connect/token` and gets the pass, a bearer token for `/mcp`.
+5. `DELETE /connect` with that pass forgets the password.
 
 Without `ICLOUD_MCP_APPS` there is no such page.
 

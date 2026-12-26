@@ -22,8 +22,11 @@ export interface Connect {
   kv: KvLike;
   /** The apps people may be sent back to: a name and a whole address. None means no `/connect`. */
   apps: readonly App[];
-  /** When some are listed, only these iCloud addresses can be connected. */
-  emails: readonly string[];
+  /**
+   * Asks the app whether it sent this person. Without it anybody could keep a password here and
+   * use the server as their own. The app decides who may.
+   */
+  vouches: (ask: Pick<Ask, "returnTo" | "state" | "challenge">) => Promise<boolean>;
   /** Asks Apple for the calendars once. Throws when the password is refused. */
   tryOut: (config: IcloudConfig) => Promise<unknown>;
   hostEnv?: NodeJS.ProcessEnv;
@@ -89,7 +92,7 @@ async function challengeOf(verifier: string): Promise<string> {
     .replace(/=+$/u, "");
 }
 
-interface Ask {
+export interface Ask {
   returnTo: string;
   state: string;
   challenge: string;
@@ -112,6 +115,22 @@ function askOf(from: URLSearchParams | FormData, connect: Connect): Ask | null {
     /^[\w.-]{16,200}$/u.test(ask.state) &&
     /^[\w-]{43}$/u.test(ask.challenge);
   return good ? ask : null;
+}
+
+/** `POST <return_to>/check` with the state and the challenge: 200 is a yes, 403 a no. */
+export async function appVouches(
+  { returnTo, state, challenge }: Pick<Ask, "returnTo" | "state" | "challenge">,
+  ask: typeof fetch = fetch,
+): Promise<boolean> {
+  const res = await ask(`${returnTo}/check`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ state, challenge }),
+    redirect: "error",
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res.ok && res.status !== 403) throw new Error(`The app answered ${res.status}.`);
+  return res.ok;
 }
 
 export async function handleConnect(
@@ -151,7 +170,8 @@ async function paste(request: Request, url: URL, connect: Connect, key: CryptoKe
   if (!tries.allow(who(request))) return again(429, "wait");
   // Somebody's real password isn't sent anywhere, and isn't kept.
   if (!email.includes("@") || !APP_PASSWORD.test(appPassword)) return again(400, "shape");
-  if (connect.emails.length > 0 && !connect.emails.includes(email)) return again(403, "stranger");
+  const sent = await connect.vouches(ask).catch(() => null);
+  if (!sent) return sent === null ? again(502, "away") : again(403, "unknown");
   try {
     await connect.tryOut(
       buildConfig({

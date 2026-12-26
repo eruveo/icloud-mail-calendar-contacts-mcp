@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildConfig } from "../src/config.js";
-import { type Connect, parseApps } from "../src/hosted/connect.js";
+import { type Connect, appVouches, parseApps } from "../src/hosted/connect.js";
 import { importEncryptionKey } from "../src/hosted/crypto.js";
 import { handleFetch, type HostedRuntime } from "../src/hosted/http.js";
 import { KvUserStore, MemoryKv } from "../src/hosted/kv-store.js";
@@ -38,7 +38,7 @@ async function world(more: Partial<Connect> = {}) {
     connect: {
       kv,
       apps: [{ name: "Planner", url: BACK }],
-      emails: [],
+      vouches: async ({ state }) => state === "somebody.0123456789abcdef",
       now: () => clock.now,
       tryOut: async (config) => {
         tried.push(config.appPassword);
@@ -171,10 +171,26 @@ describe("connecting an app on this server's own page", () => {
     expect(parseApps(undefined)).toEqual([]);
   });
 
-  it("lets in only the listed emails when there is a list", async () => {
-    const w = await world({ emails: ["bob@icloud.com"] });
-    expect((await w.paste()).status).toBe(403);
-    expect((await w.paste({ email: "Bob@icloud.com" })).status).toBe(200);
+  it("keeps nothing for somebody the app did not send, and asks Apple nothing", async () => {
+    const w = await world();
+    expect((await w.paste({ state: "stranger.0123456789abcdef" })).status).toBe(403);
+    expect(w.tried).toEqual([]);
+    const silent = await world({ vouches: () => Promise.reject(new Error("no answer")) });
+    expect((await silent.paste()).status).toBe(502);
+    expect(silent.tried).toEqual([]);
+  });
+
+  it("asks the app at its own address, with the state and the challenge", async () => {
+    const seen: string[] = [];
+    const says = (status: number) => async (url: unknown, init?: RequestInit) => {
+      seen.push(`${String(url)} ${String(init?.body)}`);
+      return new Response(null, { status });
+    };
+    const ask = { returnTo: BACK, state: "s", challenge: "c" };
+    expect(await appVouches(ask, says(200))).toBe(true);
+    expect(await appVouches(ask, says(403))).toBe(false);
+    await expect(appVouches(ask, says(500))).rejects.toThrow();
+    expect(seen[0]).toBe(`${BACK}/check {"state":"s","challenge":"c"}`);
   });
 
   it("writes what somebody typed as text, not as a part of the page", async () => {
