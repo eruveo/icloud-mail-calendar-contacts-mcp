@@ -126,7 +126,8 @@ export async function appVouches(
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ state, challenge }),
-    redirect: "error",
+    // A redirect is no answer, and falls out below. Workers refuse to send with "error" here.
+    redirect: "manual",
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok && res.status !== 403) throw new Error(`The app answered ${res.status}.`);

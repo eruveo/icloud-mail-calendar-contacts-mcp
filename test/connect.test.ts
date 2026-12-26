@@ -190,6 +190,7 @@ describe("connecting an app on this server's own page", () => {
     expect(await appVouches(ask, says(200))).toBe(true);
     expect(await appVouches(ask, says(403))).toBe(false);
     await expect(appVouches(ask, says(500))).rejects.toThrow();
+    await expect(appVouches(ask, says(302))).rejects.toThrow();
     expect(seen[0]).toBe(`${BACK}/check {"state":"s","challenge":"c"}`);
   });
 
